@@ -1,64 +1,28 @@
 const express = require("express");
-const bcrypt = require("bcryptjs");
-const jwt = require("jsonwebtoken");
-const User = require("../model/User");
-const { body, validationResult } = require("express-validator");
+const { body } = require("express-validator");
+const { registerUser, loginUser } = require("../controller/authController");
 
 const router = express.Router();
-const JWT_SECRET = "03112022"; // change with your secret key
 
-// Register
+// @route   POST /api/auth/register
 router.post(
   "/register",
   [
-    body("name").notEmpty(),
-    body("email").isEmail(),
-    body("password").isLength({ min: 8 }),
+    body("name").notEmpty().withMessage("Name is required"),
+    body("email").isEmail().withMessage("Please include a valid email"),
+    body("password").isLength({ min: 8 }).withMessage("Password must be at least 8 characters"),
   ],
-  async (req, res) => {
-    const error = validationResult(req);
-    if (!error.isEmpty())
-      return res.status(400).json({ errors: error.array() });
-    const { name, email, password } = req.body;
-    try {
-      let user = await User.findOne({ email });
-      if (user) return res.status(400).json({ msg: "Email already in use" });
-
-      const hashedPassword = await bcrypt.hash(password, 10);
-      const role = email === "admin@gmail.com" ? "admin" : "user";
-      user = new User({ name, email, password: hashedPassword, role });
-
-      await user.save();
-
-      const token = jwt.sign({ id: user._id, role: user.role }, JWT_SECRET, { expiresIn: "7d" });
-      res.json({ token, user: { id: user._id, name, email, role: user.role } });
-    } catch (error) {
-      res.status(500).send("Sever Fault");
-    }
-  }
+  registerUser
 );
 
-//Login
-
+// @route   POST /api/auth/login
 router.post(
   "/login",
-  [body("email").isEmail(), body("password").notEmpty()],
-  async (req, res) => {
-    const { email, password } = req.body;
-    try {
-      const user = await User.findOne({ email });
-      if (!user) return res.status(400).json({ msg: "Email is not available" });
-
-      const isMatch = await bcrypt.compare(password, user.password);
-      if (!isMatch)
-        return res.status(400).json({ msg: "Password is incorrect" });
-
-      const token = jwt.sign({ id: user._id, role: user.role }, JWT_SECRET, { expiresIn: "7d" });
-      res.json({ token, user: { id: user._id, name: user.name, email, role: user.role } });
-    } catch (error) {
-      res.status(500).send("Server error");
-    }
-  }
+  [
+    body("email").isEmail().withMessage("Please include a valid email"),
+    body("password").notEmpty().withMessage("Password is required")
+  ],
+  loginUser
 );
 
 module.exports = router;

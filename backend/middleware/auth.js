@@ -1,23 +1,47 @@
 const jwt = require("jsonwebtoken");
+const { JWT_SECRET } = require("../config/constants");
+const User = require("../model/User");
 
-const JWT_SECRET = "03112022"; // Thay bằng secret key của bạn
+// Middleware to protect routes (Authentication)
+const protect = async (req, res, next) => {
+  let token;
 
-// Middleware để xác thực token
-const auth = (req, res, next) => {
-  const token = req.header.authorization?.split(" ")[1];
-  if (!token) return res.status(401).json({ msg: "Không có token, truy cập bị từ chối" });
+  if (req.headers.authorization && req.headers.authorization.startsWith("Bearer")) {
+    try {
+      token = req.headers.authorization.split(" ")[1];
 
-  try {
-    const decoded = jwt.verify(token, JWT_SECRET);
-    req.user = decoded;
-    next();
-  } catch (error) {
-    res.status(401).json({ msg: "Token không hợp lệ" });
+      // Decode token
+      const decoded = jwt.verify(token, JWT_SECRET);
+
+      // Get user from token excluding password
+      req.user = await User.findById(decoded.id).select("-password");
+
+      if (!req.user) {
+        return res.status(401).json({ msg: "User not found" });
+      }
+
+      next();
+    } catch (error) {
+      console.error(error);
+      return res.status(401).json({ msg: "Not authorized, token failed" });
+    }
+  }
+
+  if (!token) {
+    return res.status(401).json({ msg: "Not authorized, no token" });
   }
 };
 
+// Middleware to authorize roles (Authorization)
+const authorize = (...roles) => {
+  return (req, res, next) => {
+    if (!req.user || !roles.includes(req.user.role)) {
+      return res.status(403).json({
+        msg: `User role '${req.user?.role}' is not authorized to access this route`,
+      });
+    }
+    next();
+  };
+};
 
-
-module.exports = auth;
-
-
+module.exports = { protect, authorize };
